@@ -62,3 +62,43 @@ func TestIsACRRegistry(t *testing.T) {
 		})
 	}
 }
+
+func TestARMScopeForRegistry(t *testing.T) {
+	tests := []struct {
+		name      string
+		serverURL string
+		env       string
+		want      string
+	}{
+		{name: "public cloud", serverURL: "myregistry.azurecr.io", want: armScopePublic},
+		{name: "us government", serverURL: "myregistry.azurecr.us", want: armScopeGovernment},
+		{name: "china", serverURL: "myregistry.azurecr.cn", want: armScopeChina},
+		{name: "germany", serverURL: "myregistry.azurecr.de", want: armScopeGermany},
+		{name: "mcr", serverURL: "mcr.microsoft.com", want: armScopePublic},
+		{name: "us government with port", serverURL: "myregistry.azurecr.us:443", want: armScopeGovernment},
+		{name: "public dedicated data endpoint", serverURL: "myregistry.westeurope.data.azurecr.io", want: armScopePublic},
+		{name: "government dedicated data endpoint", serverURL: "myregistry.usgovvirginia.data.azurecr.us", want: armScopeGovernment},
+		{name: "unknown host defaults to public", serverURL: "example.com", want: armScopePublic},
+
+		// AZURE_ENVIRONMENT is a fallback for hosts whose suffix does not
+		// identify a cloud; it never overrides a known suffix.
+		{name: "env fallback for unknown host", serverURL: "mcr.microsoft.com", env: "AzureUSGovernmentCloud", want: armScopeGovernment},
+		{name: "env fallback case-insensitive", serverURL: "mcr.microsoft.com", env: "azurechinacloud", want: armScopeChina},
+		{name: "env fallback legacy government name", serverURL: "example.com", env: "AzureUSGovernment", want: armScopeGovernment},
+		{name: "unrecognized env ignored", serverURL: "mcr.microsoft.com", env: "NotACloud", want: armScopePublic},
+		{name: "suffix wins over env", serverURL: "myregistry.azurecr.us", env: "AzurePublicCloud", want: armScopeGovernment},
+		{name: "public suffix wins over env", serverURL: "myregistry.azurecr.io", env: "AzureUSGovernmentCloud", want: armScopePublic},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.env != "" {
+				t.Setenv("AZURE_ENVIRONMENT", tt.env)
+			}
+			got := ARMScopeForRegistry(tt.serverURL)
+			if got != tt.want {
+				t.Errorf("ARMScopeForRegistry(%q) = %q, want %q", tt.serverURL, got, tt.want)
+			}
+		})
+	}
+}
